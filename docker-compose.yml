@@ -1,0 +1,80 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dark Web Monitor — REMOTE DEPLOYMENT (PULL ONLY)
+#
+# Replace 'yourusername' with your real Docker Hub username before running.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Tor Proxy ────────────────────────────────────────────────────────────────
+  tor-proxy:
+    image: peterdavehello/tor-socks-proxy:latest
+    ports:
+      - "9050:9150"
+    restart: unless-stopped
+
+  # ── MongoDB database ─────────────────────────────────────────────────────────
+  mongodb:
+    image: mongo:7
+    volumes:
+      - mongo_data:/data/db
+    restart: unless-stopped
+
+  # ── Express.js REST API ───────────────────────────────────────────────────────
+  backend:
+    image: infamouscoder69/darkweb-monitor-backend:latest
+    ports:
+      - "5000:5000"
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/darkweb-monitor
+      - TOR_PROXY=socks5h://tor-proxy:9050
+      - JWT_SECRET=${JWT_SECRET}
+    depends_on:
+      - mongodb
+    restart: unless-stopped
+
+  # ── Node.js Crawler / Scheduler ───────────────────────────────────────────────
+  crawler:
+    image: infamouscoder69/darkweb-monitor-crawler:latest
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/darkweb-monitor
+      - TOR_PROXY=socks5h://tor-proxy:9050
+      - BACKEND_URL=http://backend:5000
+    depends_on:
+      - mongodb
+      - backend
+      - tor-proxy
+    restart: unless-stopped
+
+  # ── Next.js Dashboard ─────────────────────────────────────────────────────────
+  dashboard:
+    image: infamouscoder69/darkweb-monitor-dashboard:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://${PUBLIC_IP:-localhost}:5000
+      - NEXTAUTH_URL=http://${PUBLIC_IP:-localhost}:3000
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - MONGODB_URI=mongodb://mongodb:27017/darkweb-monitor
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # ── Robin AI OSINT Tool (Streamlit UI + FastAPI) ──────────────────────────────
+  robin:
+    image: infamouscoder69/darkweb-monitor-robin:latest
+    ports:
+      - "8501:8501"   # Streamlit UI
+      - "8000:8000"   # FastAPI REST endpoint
+    environment:
+      - BACKEND_URL=http://backend:5000
+      - TOR_PROXY=socks5h://tor-proxy:9050
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+    depends_on:
+      - backend
+      - tor-proxy
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+    driver: local
