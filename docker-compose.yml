@@ -1,16 +1,26 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dark Web Monitor — REMOTE DEPLOYMENT (PULL ONLY)
+#
+# Replace 'yourusername' with your real Docker Hub username before running.
+# ─────────────────────────────────────────────────────────────────────────────
+
 services:
+
+  # ── Tor Proxy ────────────────────────────────────────────────────────────────
   tor-proxy:
     image: peterdavehello/tor-socks-proxy:latest
     ports:
       - "9050:9150"
     restart: unless-stopped
 
+  # ── MongoDB database ─────────────────────────────────────────────────────────
   mongodb:
     image: mongo:7
     volumes:
       - mongo_data:/data/db
     restart: unless-stopped
 
+  # ── Express.js REST API ───────────────────────────────────────────────────────
   backend:
     image: infamouscoder69/darkweb-monitor-backend:latest
     ports:
@@ -23,6 +33,7 @@ services:
       - mongodb
     restart: unless-stopped
 
+  # ── Node.js Crawler / Scheduler ───────────────────────────────────────────────
   crawler:
     image: infamouscoder69/darkweb-monitor-crawler:latest
     environment:
@@ -35,25 +46,28 @@ services:
       - tor-proxy
     restart: unless-stopped
 
+  # ── Next.js Dashboard ─────────────────────────────────────────────────────────
   dashboard:
     image: infamouscoder69/darkweb-monitor-dashboard:latest
     ports:
       - "3000:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://${PUBLIC_IP:-localhost}:5000
       - BACKEND_API_URL=http://backend:5000
+      - ROBIN_API_URL=http://robin:8000
       - NEXTAUTH_URL=http://${PUBLIC_IP:-localhost}:3000
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - MONGODB_URI=mongodb://mongodb:27017/darkweb-monitor
     depends_on:
       - backend
+      - robin
     restart: unless-stopped
 
+  # ── Robin AI OSINT Tool (Streamlit UI + FastAPI) ──────────────────────────────
   robin:
     image: infamouscoder69/darkweb-monitor-robin:latest
     ports:
-      - "8501:8501"
-      - "8000:8000"
+      - "8501:8501"   # Streamlit UI
+      - "8000:8000"   # FastAPI REST endpoint
     environment:
       - BACKEND_URL=http://backend:5000
       - TOR_PROXY=socks5h://tor-proxy:9150
@@ -66,3 +80,4 @@ services:
 volumes:
   mongo_data:
     driver: local
+
